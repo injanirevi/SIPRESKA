@@ -72,6 +72,21 @@
         </div>
     </section>
 
+    @if (session('success'))
+        <div class="sp-alert-success-banner" style="margin: 0 0 24px; padding: 16px 20px; border-radius: 14px; background: #ECFDF5; border: 1px solid #A7F3D0; border-left: 5px solid #10B981; display: flex; align-items: center; justify-content: space-between; gap: 14px; box-shadow: 0 4px 16px rgba(16, 185, 129, 0.1);">
+            <div style="display: flex; align-items: center; gap: 12px;">
+                <div style="width: 36px; height: 36px; border-radius: 50%; background: #D1FAE5; color: #059669; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                </div>
+                <div>
+                    <strong style="display: block; font-size: 14px; color: #065F46; font-weight: 700; margin-bottom: 2px;">Pengajuan Berhasil Dikirim!</strong>
+                    <span style="font-size: 13px; color: #047857; line-height: 1.45;">{{ session('success') }}</span>
+                </div>
+            </div>
+            <button type="button" onclick="this.closest('.sp-alert-success-banner').remove()" style="background: none; border: none; color: #059669; font-size: 22px; cursor: pointer; padding: 0 6px; line-height: 1;" aria-label="Tutup">&times;</button>
+        </div>
+    @endif
+
     {{-- JUDUL DAN JUMLAH DATA --}}
     <section class="sp-list-section">
 
@@ -285,7 +300,7 @@
                                 <span aria-hidden="true">&rarr;</span>
                             </button>
 
-                            @if (in_array($user?->role, ['mahasiswa', 'dosen'], true) && in_array($prestasi->status, ['ditolak', 'perlu_perbaikan'], true))
+                            @if (in_array($user?->role, ['mahasiswa', 'dosen'], true) && in_array($prestasi->status, ['ditolak', 'perlu_perbaikan'], true) && $prestasi->anggota->contains(fn ($a) => $a->peran === 'pengaju' && ($a->sivitas?->user_id === $user?->id || $a->nim_nip === $user?->nim_nip)))
                                 <a
                                     href="{{ route('prestasi.edit', $prestasi) }}"
                                     class="sp-table-edit-link"

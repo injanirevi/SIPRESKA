@@ -485,6 +485,7 @@
             }
         }
     </style>
+    <link rel="stylesheet" href="{{ asset('css/mobile-dashboard.css') }}?v={{ filemtime(public_path('css/mobile-dashboard.css')) }}">
 </head>
 
 <body>
@@ -739,5 +740,6 @@
 
     </main>
 </div>
+    <script src="{{ asset('js/mobile-dashboard.js') }}?v={{ filemtime(public_path('js/mobile-dashboard.js')) }}" defer></script>
 </body>
 </html>

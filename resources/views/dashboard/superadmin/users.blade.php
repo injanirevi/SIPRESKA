@@ -746,12 +746,12 @@
         /* ACTION BUTTONS (RAPI, SEJAJAR & KONSISTEN) */
         .th-actions {
             text-align: right !important;
-            width: 220px;
+            width: 260px;
         }
 
         .td-actions {
             text-align: right;
-            width: 220px;
+            width: 260px;
             padding: 12px 18px !important;
         }
 
@@ -787,6 +787,29 @@
             color: var(--purple-dark);
             transform: translateY(-1px);
             box-shadow: 0 2px 6px rgba(91, 58, 142, 0.12);
+        }
+
+        .btn-action-impersonate {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 32px;
+            height: 32px;
+            padding: 0;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            background: #F0FDF4;
+            border: 1px solid #86EFAC;
+            color: #166534;
+        }
+
+        .btn-action-impersonate:hover {
+            background: #DCFCE7;
+            border-color: #22C55E;
+            color: #14532D;
+            transform: translateY(-1px);
+            box-shadow: 0 2px 6px rgba(34, 197, 94, 0.18);
         }
 
         .btn-action-delete {
@@ -1011,6 +1034,7 @@
             }
         }
     </style>
+    <link rel="stylesheet" href="{{ asset('css/mobile-dashboard.css') }}?v={{ filemtime(public_path('css/mobile-dashboard.css')) }}">
 </head>
 
 <body>
@@ -1348,6 +1372,23 @@
                                             <span>Edit</span>
                                         </button>
 
+                                        {{-- TOMBOL IMPERSONATE / MASUK SEBAGAI USER (ICON ONLY) --}}
+                                        @if ($u->id !== auth()->id())
+                                            <form action="{{ route('superadmin.users.impersonate', $u) }}" method="POST" style="margin: 0; display: inline;" onsubmit="return confirm('Masuk dan gunakan akun {{ addslashes($nama) }} ({{ ucfirst(str_replace('_', ' ', $u->role)) }})?')">
+                                                @csrf
+                                                <button
+                                                    type="submit"
+                                                    class="btn-action-impersonate"
+                                                    title="Masuk sebagai {{ $nama }} (Impersonate)"
+                                                    aria-label="Masuk sebagai {{ $nama }}"
+                                                >
+                                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><polyline points="16 11 19 14 23 10"></polyline></svg>
+                                                </button>
+                                            </form>
+                                        @else
+                                            <span class="action-spacer" title="Akun Anda Sendiri"></span>
+                                        @endif
+
                                         {{-- TOMBOL HAPUS AKUN ATAU SPACER KONSISTEN --}}
                                         @if ($u->id !== auth()->id())
                                             <button type="button" class="btn-action-delete" title="Hapus Akun" aria-label="Hapus Akun" onclick="confirmDeleteUser('{{ route('superadmin.users.destroy', $u) }}', '{{ addslashes($nama) }}')">
@@ -1638,5 +1679,6 @@
         });
     });
 </script>
+    <script src="{{ asset('js/mobile-dashboard.js') }}?v={{ filemtime(public_path('js/mobile-dashboard.js')) }}" defer></script>
 </body>
 </html>

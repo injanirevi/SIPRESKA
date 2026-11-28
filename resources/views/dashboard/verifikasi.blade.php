@@ -1261,6 +1261,7 @@
             transform: translateY(-1px);
         }
     </style>
+    <link rel="stylesheet" href="{{ asset('css/mobile-dashboard.css') }}?v={{ filemtime(public_path('css/mobile-dashboard.css')) }}">
 </head>
 
 <body>
@@ -1745,9 +1746,9 @@
             document.getElementById('modalFieldPengajuNama').innerHTML = pengajuFormatted;
 
             const metaParts = [];
-            if (data.role_sivitas) metaParts.push(escapeHtml(data.role_sivitas));
-            if (data.prodi) metaParts.push(escapeHtml(data.prodi));
-            if (data.fakultas) metaParts.push(escapeHtml(data.fakultas));
+            if (data.role_sivitas) metaParts.push(data.role_sivitas);
+            if (data.prodi) metaParts.push(data.prodi);
+            if (data.fakultas) metaParts.push(data.fakultas);
             document.getElementById('modalFieldPengajuMeta').textContent = metaParts.length > 0 ? metaParts.join(' · ') : 'Sivitas Akademika';
 
             const tglEl = document.getElementById('modalFieldTanggal');
@@ -1800,7 +1801,7 @@
                                 <div class="evidence-file-kind">Berkas Bukti (${escapeHtml(b.jenis)})</div>
                             </div>
                         </div>
-                        <a href="${b.url}" target="_blank" rel="noopener noreferrer" class="btn-open-doc">
+                        <a href="${escapeHtml(b.url)}" target="_blank" rel="noopener noreferrer" class="btn-open-doc">
                             <span>Buka Dokumen</span>
                             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
                         </a>
@@ -2037,5 +2038,6 @@
         });
     }
 </script>
+    <script src="{{ asset('js/mobile-dashboard.js') }}?v={{ filemtime(public_path('js/mobile-dashboard.js')) }}" defer></script>
 </body>
 </html>

@@ -1019,6 +1019,7 @@
             transform: translateY(-1px);
         }
     </style>
+    <link rel="stylesheet" href="{{ asset('css/mobile-dashboard.css') }}?v={{ filemtime(public_path('css/mobile-dashboard.css')) }}">
 </head>
 
 <body>
@@ -1097,6 +1098,21 @@
         </header>
 
         {{-- WELCOME CARD --}}
+        @if (session('success'))
+            <div style="margin-bottom: 24px; padding: 16px 20px; border-radius: 14px; background: #ECFDF5; border: 1px solid #A7F3D0; border-left: 5px solid #10B981; display: flex; align-items: center; justify-content: space-between; gap: 14px; box-shadow: 0 4px 16px rgba(16, 185, 129, 0.1);">
+                <div style="display: flex; align-items: center; gap: 12px;">
+                    <div style="width: 36px; height: 36px; border-radius: 50%; background: #D1FAE5; color: #059669; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                    </div>
+                    <div>
+                        <strong style="display: block; font-size: 14px; color: #065F46; font-weight: 700; margin-bottom: 2px;">Berhasil!</strong>
+                        <span style="font-size: 13px; color: #047857; line-height: 1.45;">{{ session('success') }}</span>
+                    </div>
+                </div>
+                <button type="button" onclick="this.parentElement.remove()" style="background: none; border: none; color: #059669; font-size: 22px; cursor: pointer; padding: 0 6px; line-height: 1;" aria-label="Tutup">&times;</button>
+            </div>
+        @endif
+
         <section class="welcome">
             <div class="welcome-content">
                 <h2>Selamat datang, {{ session('campus_display_name', auth()->user()->sivitas?->nama ?? 'Mahasiswa Berprestasi') }}!</h2>
@@ -1259,7 +1275,7 @@
                                         'catatan' => $catatanVerifikasi,
                                         'anggota' => $anggotaStr,
                                         'bukti' => $buktiPayload,
-                                        'editUrl' => in_array($prestasi->status, ['ditolak', 'perlu_perbaikan'], true) ? route('prestasi.edit', $prestasi) : null,
+                                        'editUrl' => ($prestasi->anggota->contains(fn ($a) => $a->peran === 'pengaju' && ($a->sivitas?->user_id === auth()->id() || $a->nim_nip === auth()->user()?->nim_nip)) && in_array($prestasi->status, ['ditolak', 'perlu_perbaikan'], true)) ? route('prestasi.edit', $prestasi) : null,
                                     ];
                                 @endphp
                                 <tr>
@@ -1473,7 +1489,7 @@
                             <div class="dash-evidence-type">Berkas Bukti (${escapeHtml(b.jenis)})</div>
                         </div>
                     </div>
-                    <a href="${b.url}" target="_blank" rel="noopener noreferrer" class="btn-open-file">
+                    <a href="${escapeHtml(b.url)}" target="_blank" rel="noopener noreferrer" class="btn-open-file">
                         <span>Buka Berkas</span>
                         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
                     </a>
@@ -1534,5 +1550,6 @@
             .replace(/'/g, "&#039;");
     }
 </script>
+    <script src="{{ asset('js/mobile-dashboard.js') }}?v={{ filemtime(public_path('js/mobile-dashboard.js')) }}" defer></script>
 </body>
 </html>

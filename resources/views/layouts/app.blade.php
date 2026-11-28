@@ -324,6 +324,7 @@
             }
         }
     </style>
+    <link rel="stylesheet" href="{{ asset('css/mobile-dashboard.css') }}?v={{ filemtime(public_path('css/mobile-dashboard.css')) }}">
 </head>
 
 <body class="sipreska-body">
@@ -500,6 +501,70 @@
 
     {{-- KONTEN HALAMAN --}}
     <main class="sipreska-main">
+        {{-- BANNER IMPERSONATE AKTIF (SUPER ADMIN) --}}
+        @if (session()->has('impersonator_id'))
+            <div style="position: sticky; top: 0; z-index: 9999; background: linear-gradient(90deg, #D97706, #B45309); color: #FFFFFF; padding: 10px 24px; display: flex; align-items: center; justify-content: space-between; font-size: 13px; font-weight: 600; box-shadow: 0 4px 12px rgba(180, 83, 9, 0.25);">
+                <div style="display: flex; align-items: center; gap: 10px;">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><polyline points="16 11 18 13 22 9"></polyline></svg>
+                    <span>Mode Akses: Anda sedang masuk sebagai <strong>{{ auth()->user()->sivitas?->nama ?? auth()->user()->admin?->nama ?? auth()->user()->nim_nip }}</strong> ({{ ucfirst(str_replace('_', ' ', auth()->user()->role)) }})</span>
+                </div>
+                <form action="{{ route('superadmin.users.leave-impersonate') }}" method="POST" style="margin: 0;">
+                    @csrf
+                    <button type="submit" style="background: #FFFFFF; color: #B45309; border: none; padding: 6px 14px; border-radius: 6px; font-weight: 700; font-size: 12px; cursor: pointer; display: flex; align-items: center; gap: 6px; box-shadow: 0 2px 6px rgba(0,0,0,0.15); transition: all 0.2s ease;">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
+                        <span>Kembali ke Super Admin</span>
+                    </button>
+                </form>
+            </div>
+        @endif
+
+        {{-- FLOATING TOAST NOTIFICATION (POJOK KANAN ATAS) --}}
+        @if (session('success') || session('error'))
+            <div id="sipreskaToast" style="position: fixed; top: 24px; right: 24px; z-index: 99999; max-width: 440px; min-width: 320px; animation: slideInToast 0.35s cubic-bezier(0.16, 1, 0.3, 1);">
+                @if (session('success'))
+                    <div style="background: #FFFFFF; border-left: 5px solid #10B981; border-radius: 12px; padding: 14px 18px; box-shadow: 0 12px 32px rgba(0,0,0,0.12), 0 2px 8px rgba(16,185,129,0.15); display: flex; align-items: flex-start; gap: 12px;">
+                        <div style="width: 32px; height: 32px; border-radius: 50%; background: #D1FAE5; color: #059669; display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 1px;">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                        </div>
+                        <div style="flex: 1;">
+                            <div style="font-size: 11px; font-weight: 800; letter-spacing: 0.5px; color: #059669; text-transform: uppercase;">Berhasil</div>
+                            <div style="font-size: 13.5px; color: #1F2937; margin-top: 2px; line-height: 1.45; font-weight: 600;">{{ session('success') }}</div>
+                        </div>
+                        <button type="button" onclick="document.getElementById('sipreskaToast').remove()" style="background: none; border: none; color: #9CA3AF; cursor: pointer; padding: 2px 4px; font-size: 18px; line-height: 1;" aria-label="Tutup">&times;</button>
+                    </div>
+                @endif
+                @if (session('error'))
+                    <div style="background: #FFFFFF; border-left: 5px solid #EF4444; border-radius: 12px; padding: 14px 18px; box-shadow: 0 12px 32px rgba(0,0,0,0.12), 0 2px 8px rgba(239,68,68,0.15); display: flex; align-items: flex-start; gap: 12px;">
+                        <div style="width: 32px; height: 32px; border-radius: 50%; background: #FEE2E2; color: #DC2626; display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 1px;">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
+                        </div>
+                        <div style="flex: 1;">
+                            <div style="font-size: 11px; font-weight: 800; letter-spacing: 0.5px; color: #DC2626; text-transform: uppercase;">Pemberitahuan</div>
+                            <div style="font-size: 13.5px; color: #1F2937; margin-top: 2px; line-height: 1.45; font-weight: 600;">{{ session('error') }}</div>
+                        </div>
+                        <button type="button" onclick="document.getElementById('sipreskaToast').remove()" style="background: none; border: none; color: #9CA3AF; cursor: pointer; padding: 2px 4px; font-size: 18px; line-height: 1;" aria-label="Tutup">&times;</button>
+                    </div>
+                @endif
+            </div>
+            <style>
+                @keyframes slideInToast {
+                    from { transform: translateX(110%); opacity: 0; }
+                    to { transform: translateX(0); opacity: 1; }
+                }
+            </style>
+            <script>
+                setTimeout(() => {
+                    const t = document.getElementById('sipreskaToast');
+                    if (t) {
+                        t.style.transition = 'all 0.5s ease';
+                        t.style.opacity = '0';
+                        t.style.transform = 'translateX(110%)';
+                        setTimeout(() => t.remove(), 500);
+                    }
+                }, 6000);
+            </script>
+        @endif
+
         <div class="sipreska-content">
             @yield('content')
         </div>
@@ -511,5 +576,6 @@
 
     <script src="{{ asset('js/sipreska.js') }}"></script>
 
+    <script src="{{ asset('js/mobile-dashboard.js') }}?v={{ filemtime(public_path('js/mobile-dashboard.js')) }}" defer></script>
 </body>
 </html>

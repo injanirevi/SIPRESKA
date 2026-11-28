@@ -24,17 +24,28 @@
         'regional' => 3,
     ];
 
-    $menuTingkats = \App\Models\TingkatPrestasi::get()
-        ->sortBy(fn ($tingkat) => $urutanTingkat[mb_strtolower(trim($tingkat->nama_tingkat))] ?? 4)
-        ->values();
+    $menuTingkats = collect(\Illuminate\Support\Facades\Cache::remember('sipreska:nav_tingkats:v2', 600, function () use ($urutanTingkat) {
+        return \App\Models\TingkatPrestasi::get()
+            ->sortBy(fn ($tingkat) => $urutanTingkat[mb_strtolower(trim($tingkat->nama_tingkat))] ?? 4)
+            ->map(fn ($t) => ['id' => (int) $t->id, 'nama_tingkat' => $t->nama_tingkat])
+            ->values()
+            ->all();
+    }))->map(fn (array $row) => (object) $row);
 
-    $menuKategoris = \App\Models\KategoriPrestasi::whereIn(
-        'nama_kategori',
-        ['Akademik', 'Non Akademik']
-    )->orderBy('nama_kategori')->get();
+    $menuKategoris = collect(\Illuminate\Support\Facades\Cache::remember('sipreska:nav_kategoris:v2', 600, function () {
+        return \App\Models\KategoriPrestasi::whereIn(
+            'nama_kategori',
+            ['Akademik', 'Non Akademik']
+        )->orderBy('nama_kategori')
+            ->get()
+            ->map(fn ($k) => ['id' => (int) $k->id, 'nama_kategori' => $k->nama_kategori])
+            ->values()
+            ->all();
+    }))->map(fn (array $row) => (object) $row);
 @endphp
 
 <header class="site-header">
+    <div id="publicNavBackdrop" class="public-nav-backdrop" onclick="closeNav()" aria-hidden="true"></div>
     <div class="nav-wrap">
 
         <a href="{{ route('home') }}" class="brand" aria-label="SIPRESKA Beranda">
@@ -46,6 +57,19 @@
         </a>
 
         <nav class="main-nav" id="mainNav">
+
+            <div class="mobile-nav-header">
+                <a href="{{ route('home') }}" class="mobile-nav-brand">
+                    <img src="{{ asset('images/logo.png') }}?v={{ filemtime(public_path('images/logo.png')) }}" alt="Logo SIPRESKA">
+                    <span>
+                        <strong>SIPRESKA<b>.</b></strong>
+                        <small>Portal Prestasi Sivitas</small>
+                    </span>
+                </a>
+                <button type="button" class="mobile-nav-close" onclick="closeNav()" aria-label="Tutup menu">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                </button>
+            </div>
 
             {{-- BERANDA --}}
             <a href="{{ route('home') }}"
@@ -219,7 +243,7 @@
     </div>
 </footer>
 
-<script src="{{ asset('js/sipreska.js') }}"></script>
+<script src="{{ asset('js/sipreska.js') }}?v={{ filemtime(public_path('js/sipreska.js')) }}"></script>
 
 </body>
 </html>

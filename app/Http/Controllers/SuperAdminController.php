@@ -9,6 +9,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -54,22 +55,28 @@ class SuperAdminController extends Controller
 
         // Filter Status
         $statusFilter = trim((string) $request->get('status', ''));
-        if ($statusFilter === 'aktif' || $statusFilter === 'nonaktif') {
-            $query->where(function ($sub) use ($statusFilter) {
-                $sub->whereHas('sivitas', fn ($s) => $s->where('status', $statusFilter))
-                    ->orWhere('role', 'admin')
-                    ->orWhere('role', 'super_admin');
+        if ($statusFilter === 'aktif') {
+            $query->where(function ($sub) {
+                $sub->whereHas('sivitas', fn ($s) => $s->where('status', 'aktif'))
+                    ->orWhereIn('role', ['admin', 'super_admin']);
             });
+        } elseif ($statusFilter === 'nonaktif') {
+            $query->whereHas('sivitas', fn ($s) => $s->where('status', 'nonaktif'));
         }
 
         $users = $query->paginate(25)->withQueryString();
 
-        // Ringkasan Statistik Akun
-        $totalSuperAdmin = User::where('role', 'super_admin')->count();
-        $totalAdmin = User::where('role', 'admin')->count();
-        $totalDosen = User::where('role', 'dosen')->count();
-        $totalMahasiswa = User::where('role', 'mahasiswa')->count();
-        $totalSemua = User::count();
+        // Ringkasan Statistik Akun (1 query GROUP BY menggantikan 5 query COUNT terpisah)
+        $roleCounts = User::query()
+            ->selectRaw('role, COUNT(*) as total')
+            ->groupBy('role')
+            ->pluck('total', 'role');
+
+        $totalSuperAdmin = (int) ($roleCounts['super_admin'] ?? 0);
+        $totalAdmin = (int) ($roleCounts['admin'] ?? 0);
+        $totalDosen = (int) ($roleCounts['dosen'] ?? 0);
+        $totalMahasiswa = (int) ($roleCounts['mahasiswa'] ?? 0);
+        $totalSemua = (int) $roleCounts->sum();
 
         return view('dashboard.superadmin.users', compact(
             'users',
@@ -122,7 +129,11 @@ class SuperAdminController extends Controller
                     'no_hp' => $validated['no_hp'] ?? null,
                 ]);
             } else {
-                Sivitas::create([
+                $existingSivitas = Sivitas::where('nim', $user->nim_nip)
+                    ->orWhere('user_id', $user->id)
+                    ->first();
+
+                $sivitasData = [
                     'user_id' => $user->id,
                     'nim' => $user->nim_nip,
                     'nama' => $validated['nama'],
@@ -132,7 +143,13 @@ class SuperAdminController extends Controller
                     'fakultas' => $validated['fakultas'] ?: 'Belum diisi',
                     'no_hp' => $validated['no_hp'] ?? null,
                     'status' => 'aktif',
-                ]);
+                ];
+
+                if ($existingSivitas) {
+                    $existingSivitas->update($sivitasData);
+                } else {
+                    Sivitas::create($sivitasData);
+                }
             }
         });
 
@@ -195,7 +212,8 @@ class SuperAdminController extends Controller
                         'status' => $validated['status'] ?? 'aktif',
                     ]);
                 } else {
-                    Sivitas::create([
+                    $existingSivitas = Sivitas::where('nim', $user->nim_nip)->first();
+                    $sivitasData = [
                         'user_id' => $user->id,
                         'nim' => $user->nim_nip,
                         'nama' => $validated['nama'],
@@ -205,7 +223,13 @@ class SuperAdminController extends Controller
                         'fakultas' => $validated['fakultas'] ?: 'Belum diisi',
                         'no_hp' => $validated['no_hp'] ?? null,
                         'status' => $validated['status'] ?? 'aktif',
-                    ]);
+                    ];
+
+                    if ($existingSivitas) {
+                        $existingSivitas->update($sivitasData);
+                    } else {
+                        Sivitas::create($sivitasData);
+                    }
                 }
             }
         });
@@ -251,6 +275,14 @@ class SuperAdminController extends Controller
             return back()->with('error', 'Anda tidak dapat menghapus akun Super Admin yang sedang digunakan untuk masuk.');
         }
 
+        if ($user->role === 'super_admin' && User::where('role', 'super_admin')->count() <= 1) {
+            return back()->with('error', 'Tidak dapat menghapus satu-satunya akun Super Administrator di sistem.');
+        }
+
+        if ($user->admin && $user->admin->verifikasis()->exists()) {
+            return back()->with('error', 'Akun admin ini memiliki riwayat verifikasi prestasi sehingga tidak dapat dihapus demi menjaga jejak audit. Anda dapat mengubah kata sandinya sebagai gantinya.');
+        }
+
         $nama = $user->admin?->nama ?? $user->sivitas?->nama ?? $user->nim_nip;
 
         DB::transaction(function () use ($user) {
@@ -260,7 +292,83 @@ class SuperAdminController extends Controller
             $user->delete();
         });
 
+        Log::info('Super Admin menghapus akun pengguna', [
+            'actor_id' => $currentUser?->id,
+            'deleted_user_id' => $user->id,
+            'deleted_role' => $user->role,
+        ]);
+
         return redirect()->route('superadmin.users.index')
             ->with('success', "Akun {$nama} berhasil dihapus dari sistem.");
+    }
+
+    /**
+     * Masuk (Impersonate) langsung ke akun pengguna/dosen/admin lain.
+     */
+    public function impersonate(Request $request, User $user): RedirectResponse
+    {
+        $this->checkSuperAdmin($request);
+
+        $currentUser = $request->user() ?: auth()->user();
+        if ($user->id === $currentUser?->id) {
+            return back()->with('error', 'Anda sudah berada di akun ini.');
+        }
+
+        if ($user->role === 'super_admin') {
+            return back()->with('error', 'Anda tidak dapat menggunakan mode impersonate pada akun sesama Super Administrator.');
+        }
+
+        \Illuminate\Support\Facades\Auth::login($user);
+        $request->session()->regenerate();
+        // Simpan id super admin di session baru agar bisa kembali kapan saja
+        $request->session()->put('impersonator_id', $currentUser->id);
+
+        Log::info('Super Admin memulai sesi impersonate', [
+            'super_admin_id' => $currentUser->id,
+            'target_user_id' => $user->id,
+            'target_role' => $user->role,
+            'ip' => $request->ip(),
+        ]);
+
+        $targetName = $user->admin?->nama ?? $user->sivitas?->nama ?? $user->nim_nip;
+        $roleName = ucfirst(str_replace('_', ' ', $user->role));
+
+        return redirect()->route('dashboard')
+            ->with('success', "Mode Akses Aktif: Anda sekarang masuk sebagai {$targetName} ({$roleName}).");
+    }
+
+    /**
+     * Kembali ke akun Super Administrator dari mode impersonate.
+     */
+    public function leaveImpersonate(Request $request): RedirectResponse
+    {
+        $impersonatedUserId = $request->user()?->id;
+        $impersonatorId = $request->session()->pull('impersonator_id');
+
+        if (! $impersonatorId) {
+            return redirect()->route('dashboard');
+        }
+
+        $superAdmin = User::find($impersonatorId);
+
+        if ($superAdmin && $superAdmin->role === 'super_admin') {
+            \Illuminate\Support\Facades\Auth::login($superAdmin);
+            $request->session()->regenerate();
+
+            Log::info('Super Admin keluar dari sesi impersonate', [
+                'super_admin_id' => $superAdmin->id,
+                'from_user_id' => $impersonatedUserId,
+                'ip' => $request->ip(),
+            ]);
+
+            return redirect()->route('superadmin.users.index')
+                ->with('success', 'Telah kembali ke akun Super Administrator.');
+        }
+
+        \Illuminate\Support\Facades\Auth::logout();
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+
+        return redirect()->route('login');
     }
 }

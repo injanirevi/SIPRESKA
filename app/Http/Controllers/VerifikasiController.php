@@ -6,6 +6,7 @@ use App\Models\Admin;
 use App\Models\Prestasi;
 use App\Models\Verifikasi;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 class VerifikasiController extends Controller
@@ -25,7 +26,7 @@ class VerifikasiController extends Controller
         $prestasis = Prestasi::with([
             'kategori',
             'tingkat',
-            'anggota.sivitas',
+            'anggota.sivitas.user',
             'bukti',
         ])
             ->where('status', 'menunggu_verifikasi')
@@ -106,6 +107,10 @@ class VerifikasiController extends Controller
 
             $verifikasi->save();
         });
+
+        // Segarkan cache publik agar statistik Beranda & Ranking langsung up-to-date.
+        Cache::forget('sipreska:landing_stats:v2');
+        Cache::forget('sipreska:ranking_data:v2');
 
         return redirect()
             ->route('admin.verifikasi.index')

@@ -36,6 +36,7 @@ class PrestasiController extends Controller
                     $peserta[$key] = [
                         'anggota' => $anggota,
                         'nama' => $anggota->nama ?: $anggota->sivitas?->nama ?: 'Nama belum tersedia',
+                        'nim' => $anggota->nim_nip ?: $anggota->sivitas?->nim ?: $anggota->sivitas?->user?->nim_nip,
                         'jenis_sivitas' => $anggota->sivitas?->jenis_sivitas ?: $role,
                         'program_studi' => $anggota->sivitas?->program_studi,
                         'fakultas' => $anggota->sivitas?->fakultas,
@@ -165,8 +166,20 @@ class PrestasiController extends Controller
             ->orderByDesc('created_at')
             ->get();
 
-        $prestasi = $riwayatPrestasi->first() ?? $anggota->prestasi;
-        abort_unless($prestasi, 404);
+        $prestasi = $riwayatPrestasi->first();
+
+        if (! $prestasi) {
+            $user = auth()->user();
+            $fallbackPrestasi = $anggota->prestasi;
+            $isAdmin = $user && in_array($user->role, ['admin', 'super_admin'], true);
+            $isOwnerOrMember = $user && $fallbackPrestasi && (
+                $fallbackPrestasi->anggota()->whereHas('sivitas', fn ($q) => $q->where('user_id', $user->id))->exists()
+                || ($user->nim_nip && $fallbackPrestasi->anggota()->where('nim_nip', $user->nim_nip)->exists())
+            );
+
+            abort_unless($fallbackPrestasi && ($isAdmin || $isOwnerOrMember), 404);
+            $prestasi = $fallbackPrestasi;
+        }
         $anggotaProfil = $anggota;
         $nimNip = $anggota->nim_nip ?: $profil?->user?->nim_nip;
         $kembali = request()->query('kembali');
@@ -228,8 +241,8 @@ class PrestasiController extends Controller
             ->orderByDesc('created_at')
             ->orderByDesc('tahun');
 
-        if ($user && $user->role === 'admin') {
-            // Admin melihat semua prestasi, termasuk yang belum disetujui.
+        if ($user && in_array($user->role, ['admin', 'super_admin'], true)) {
+            // Admin & Super Admin melihat semua prestasi, termasuk yang belum disetujui.
         } elseif ($user && $user->role === 'dosen') {
             // Dosen melihat seluruh status pengajuan yang diajukan oleh akunnya.
             $query->whereHas('anggota', function ($anggota) use ($user) {
@@ -427,6 +440,14 @@ class PrestasiController extends Controller
 
     public function create()
     {
+        $user = auth()->user();
+
+        abort_unless(
+            $user && in_array($user->role, ['mahasiswa', 'dosen'], true),
+            403,
+            'Hanya mahasiswa dan dosen yang dapat mengakses formulir pengajuan prestasi.'
+        );
+
         $kategoris = KategoriPrestasi::orderBy('nama_kategori')
             ->get();
 
@@ -444,7 +465,33 @@ class PrestasiController extends Controller
 
     public function edit(Request $request, Prestasi $prestasi)
     {
-        $this->authorizeResubmission($request->user(), $prestasi);
+        $user = $request->user();
+
+        if (! $user || ! in_array($user->role, ['mahasiswa', 'dosen'], true)) {
+            return redirect()->route('login')->with('error', 'Silakan masuk terlebih dahulu.');
+        }
+
+        if (! in_array($prestasi->status, ['ditolak', 'perlu_perbaikan'], true)) {
+            return redirect()
+                ->route('prestasi.publik.rincian', $prestasi->id)
+                ->with('error', 'Pengajuan ini tidak sedang menunggu perbaikan.');
+        }
+
+        $isPengaju = $prestasi->anggota()
+            ->where('peran', 'pengaju')
+            ->where(function ($q) use ($user) {
+                $q->whereHas('sivitas', fn ($sq) => $sq->where('user_id', $user->id));
+                if ($user->nim_nip) {
+                    $q->orWhere('nim_nip', $user->nim_nip);
+                }
+            })
+            ->exists();
+
+        if (! $isPengaju) {
+            return redirect()
+                ->route('prestasi.publik.rincian', $prestasi->id)
+                ->with('error', 'Hanya ketua tim / pengaju utama yang berhak memperbaiki dan mengajukan kembali prestasi ini.');
+        }
 
         $prestasi->load([
             'anggota.sivitas.user',
@@ -470,7 +517,34 @@ class PrestasiController extends Controller
 
     public function update(Request $request, Prestasi $prestasi)
     {
-        $this->authorizeResubmission($request->user(), $prestasi);
+        $user = $request->user();
+
+        if (! $user || ! in_array($user->role, ['mahasiswa', 'dosen'], true)) {
+            return redirect()->route('login')->with('error', 'Silakan masuk terlebih dahulu.');
+        }
+
+        if (! in_array($prestasi->status, ['ditolak', 'perlu_perbaikan'], true)) {
+            return redirect()
+                ->route('prestasi.publik.rincian', $prestasi->id)
+                ->with('error', 'Pengajuan ini tidak sedang menunggu perbaikan.');
+        }
+
+        $isPengaju = $prestasi->anggota()
+            ->where('peran', 'pengaju')
+            ->where(function ($q) use ($user) {
+                $q->whereHas('sivitas', fn ($sq) => $sq->where('user_id', $user->id));
+                if ($user->nim_nip) {
+                    $q->orWhere('nim_nip', $user->nim_nip);
+                }
+            })
+            ->exists();
+
+        if (! $isPengaju) {
+            return redirect()
+                ->route('prestasi.publik.rincian', $prestasi->id)
+                ->with('error', 'Hanya ketua tim / pengaju utama yang berhak memperbaiki dan mengajukan kembali prestasi ini.');
+        }
+
         $request->merge(['editing_prestasi_id' => $prestasi->id]);
 
         return $this->store($request);
@@ -492,7 +566,12 @@ class PrestasiController extends Controller
 
         $ownerQuery = $prestasi->anggota()
             ->where('peran', 'pengaju')
-            ->whereHas('sivitas', fn ($query) => $query->where('user_id', $user->id));
+            ->where(function ($q) use ($user) {
+                $q->whereHas('sivitas', fn ($query) => $query->where('user_id', $user->id));
+                if ($user->nim_nip) {
+                    $q->orWhere('nim_nip', $user->nim_nip);
+                }
+            });
 
         abort_unless(
             $ownerQuery->exists(),
@@ -584,6 +663,7 @@ class PrestasiController extends Controller
             'deskripsi' => [
                 'nullable',
                 'string',
+                'max:5000',
             ],
 
             'anggota_tim' => [
@@ -641,9 +721,40 @@ class PrestasiController extends Controller
                 'max:2048',
             ],
         ], [
-            'bukti_sertifikat.max' => 'Ukuran sertifikat maksimal 2 MB.',
-            'bukti_dokumentasi.max' => 'Ukuran dokumentasi maksimal 2 MB.',
-            'bukti_sk.max' => 'Ukuran SK maksimal 2 MB.',
+            'submission_token.required' => 'Token pengajuan tidak valid. Silakan muat ulang halaman formulir.',
+            'kategori_id.required' => 'Kategori prestasi wajib dipilih.',
+            'kategori_id.exists' => 'Kategori prestasi yang dipilih tidak ditemukan dalam sistem.',
+            'tingkat_id.required' => 'Tingkat prestasi wajib dipilih.',
+            'tingkat_id.exists' => 'Tingkat prestasi yang dipilih tidak ditemukan dalam sistem.',
+            'nama_prestasi.required' => 'Nama prestasi / judul kejuaraan wajib diisi.',
+            'nama_prestasi.max' => 'Nama prestasi maksimal 255 karakter.',
+            'jenis_prestasi.required' => 'Jenis kepesertaan (individu atau tim) wajib dipilih.',
+            'peringkat.max' => 'Capaian / juara / peringkat maksimal 100 karakter.',
+            'tahun.required' => 'Tahun perolehan prestasi wajib diisi.',
+            'tahun.integer' => 'Tahun perolehan harus berupa angka tahun yang valid.',
+            'tahun.min' => 'Tahun perolehan minimal tahun 2000.',
+            'tahun.max' => 'Tahun perolehan tidak boleh melebihi tahun 2100.',
+            'penyelenggara.required' => 'Instansi / nama penyelenggara wajib diisi.',
+            'penyelenggara.max' => 'Nama penyelenggara maksimal 255 karakter.',
+            'deskripsi.max' => 'Deskripsi prestasi maksimal 5000 karakter.',
+            'anggota_tim.required' => 'Untuk jenis prestasi tim/kelompok, minimal masukkan 1 anggota tim.',
+            'anggota_tim.min' => 'Untuk jenis prestasi tim/kelompok, minimal masukkan 1 anggota tim.',
+            'anggota_tim.*.nama.required' => 'Nama lengkap setiap anggota tim wajib diisi.',
+            'anggota_tim.*.nim.required' => 'NIM setiap anggota tim wajib diisi.',
+            'anggota_tim.*.nim.distinct' => 'Terdapat duplikasi NIM pada daftar anggota tim yang dimasukkan.',
+            'dosen_pembimbing_nama.required_with' => 'Nama dosen pembimbing wajib diisi jika NIP dosen diisi.',
+            'dosen_pembimbing_nip.required_with' => 'NIP dosen pembimbing wajib diisi jika nama dosen diisi.',
+            'bukti_sertifikat.required' => 'Berkas sertifikat penghargaan wajib diunggah.',
+            'bukti_sertifikat.file' => 'Berkas sertifikat harus berupa file dokumen/gambar yang valid.',
+            'bukti_sertifikat.mimes' => 'Berkas sertifikat harus berformat PDF, JPG, JPEG, atau PNG.',
+            'bukti_sertifikat.max' => 'Ukuran berkas sertifikat melebihi batas maksimal (maksimal 2 MB).',
+            'bukti_dokumentasi.required' => 'Berkas foto dokumentasi kegiatan / penyerahan piala wajib diunggah.',
+            'bukti_dokumentasi.file' => 'Berkas dokumentasi harus berupa file yang valid.',
+            'bukti_dokumentasi.mimes' => 'Berkas foto dokumentasi harus berformat PDF, JPG, JPEG, atau PNG.',
+            'bukti_dokumentasi.max' => 'Ukuran berkas foto dokumentasi melebihi batas maksimal (maksimal 2 MB).',
+            'bukti_sk.file' => 'Berkas SK tugas / surat tugas harus berupa file yang valid.',
+            'bukti_sk.mimes' => 'Berkas SK tugas harus berformat PDF, JPG, JPEG, atau PNG.',
+            'bukti_sk.max' => 'Ukuran berkas SK tugas melebihi batas maksimal (maksimal 2 MB).',
         ]);
 
         if ($prestasi) {
@@ -663,10 +774,10 @@ class PrestasiController extends Controller
         }
 
         /*
-         * VERIFIKASI ANGGOTA TIM
+         * VALIDASI AWAL ANGGOTA TIM (Penulisan DB dilakukan atomik di dalam DB::transaction)
          */
 
-        $anggotaTim = [];
+        $anggotaTimInput = [];
 
         if ($validated['jenis_prestasi'] === 'tim') {
             foreach ($validated['anggota_tim'] as $index => $anggota) {
@@ -682,44 +793,9 @@ class PrestasiController extends Controller
                         ->withInput();
                 }
 
-                $userAnggota = \App\Models\User::where('nim_nip', $nim)->first();
-
-                $profilAnggota = null;
-                if ($userAnggota) {
-                    $profilAnggota = Sivitas::where('user_id', $userAnggota->id)->first();
-                }
-                if (! $profilAnggota) {
-                    $profilAnggota = Sivitas::where('nama', $nama)->first();
-                }
-
-                // Jika anggota tim belum ada di tabel sivitas, buatkan record agar resmi tersimpan di database
-                if (! $profilAnggota) {
-                    $profilAnggota = Sivitas::create([
-                        'user_id' => $userAnggota?->id,
-                        'nim' => $nim,
-                        'nama' => $nama,
-                        'jenis_sivitas' => 'mahasiswa',
-                        'program_studi' => $sivitas->program_studi ?: 'INFORMATIKA',
-                        'fakultas' => $sivitas->fakultas ?: 'ILMU TARBIYAH DAN KEGURUAN',
-                        'status' => 'aktif',
-                    ]);
-                } else {
-                    $updates = [];
-                    if ($userAnggota && ! $profilAnggota->user_id) {
-                        $updates['user_id'] = $userAnggota->id;
-                    }
-                    if (! $profilAnggota->nim && $nim) {
-                        $updates['nim'] = $nim;
-                    }
-                    if (! empty($updates)) {
-                        $profilAnggota->update($updates);
-                    }
-                }
-
-                $anggotaTim[] = [
-                    'nama' => $profilAnggota->nama ?: $nama,
+                $anggotaTimInput[] = [
+                    'nama' => $nama,
                     'nim_nip' => $nim,
-                    'sivitas_id' => $profilAnggota->id,
                 ];
             }
         }
@@ -767,10 +843,11 @@ class PrestasiController extends Controller
         try {
             DB::transaction(function () use (
                 $request,
+                $user,
                 $validated,
                 $prestasi,
                 $sivitas,
-                $anggotaTim,
+                $anggotaTimInput,
                 $dosenPembimbing,
                 $buktiFiles,
                 &$uploadedPaths,
@@ -800,18 +877,54 @@ class PrestasiController extends Controller
                     $prestasi->anggota()->create([
                         'sivitas_id' => $sivitas->id,
                         'nama' => $sivitas->nama,
-                        'nim_nip' => $user->nim_nip,
+                        'nim_nip' => $user->nim_nip ?? $sivitas->nim,
                         'peran' => 'pengaju',
                         'keterangan' => 'Pengaju prestasi',
                     ]);
                 }
 
-                // Simpan nama dan NIM anggota tanpa mensyaratkan akun SIPRESKA.
-                foreach ($anggotaTim as $anggota) {
+                // Cocokkan atau buat profil sivitas anggota tim secara atomik berdasarkan NIM (bukan nama).
+                foreach ($anggotaTimInput as $anggota) {
+                    $nim = $anggota['nim_nip'];
+                    $nama = $anggota['nama'];
+
+                    $userAnggota = \App\Models\User::where('nim_nip', $nim)->first();
+
+                    $profilAnggota = null;
+                    if ($userAnggota) {
+                        $profilAnggota = Sivitas::where('user_id', $userAnggota->id)->first();
+                    }
+                    if (! $profilAnggota) {
+                        $profilAnggota = Sivitas::where('nim', $nim)->first();
+                    }
+
+                    if (! $profilAnggota) {
+                        $profilAnggota = Sivitas::create([
+                            'user_id' => $userAnggota?->id,
+                            'nim' => $nim,
+                            'nama' => $nama,
+                            'jenis_sivitas' => $userAnggota?->role === 'dosen' ? 'dosen' : 'mahasiswa',
+                            'program_studi' => $sivitas->program_studi ?: 'Belum diisi',
+                            'fakultas' => $sivitas->fakultas ?: 'Belum diisi',
+                            'status' => 'aktif',
+                        ]);
+                    } else {
+                        $updates = [];
+                        if ($userAnggota && ! $profilAnggota->user_id) {
+                            $updates['user_id'] = $userAnggota->id;
+                        }
+                        if (! $profilAnggota->nim && $nim) {
+                            $updates['nim'] = $nim;
+                        }
+                        if (! empty($updates)) {
+                            $profilAnggota->update($updates);
+                        }
+                    }
+
                     $prestasi->anggota()->create([
-                        'sivitas_id' => $anggota['sivitas_id'] ?? null,
-                        'nama' => $anggota['nama'],
-                        'nim_nip' => $anggota['nim_nip'],
+                        'sivitas_id' => $profilAnggota->id,
+                        'nama' => $profilAnggota->nama ?: $nama,
+                        'nim_nip' => $nim,
                         'peran' => 'anggota',
                         'keterangan' => 'Anggota tim',
                     ]);
@@ -883,10 +996,14 @@ class PrestasiController extends Controller
 
             report($exception);
 
+            $pesanSpesifik = 'Pengajuan belum berhasil disimpan. Silakan periksa kembali data isian formulir Anda.';
+            if (config('app.debug') || auth()->user()?->role === 'super_admin') {
+                $pesanSpesifik .= ' (Detail: ' . $exception->getMessage() . ')';
+            }
+
             return back()
                 ->withErrors([
-                    'pengajuan' =>
-                        'Pengajuan belum berhasil disimpan. Silakan periksa data dan coba kembali.',
+                    'pengajuan' => $pesanSpesifik,
                 ])
                 ->withInput();
         }

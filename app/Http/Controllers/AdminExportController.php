@@ -14,6 +14,32 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 class AdminExportController extends Controller
 {
     /**
+     * Sanitasi sel CSV untuk mencegah CSV / Excel Formula Injection.
+     */
+    private function sanitizeCsvCell(mixed $value): string|int|float
+    {
+        if (is_int($value) || is_float($value)) {
+            return $value;
+        }
+
+        $text = (string) ($value ?? '');
+        $trimmedLeft = ltrim($text, ' ');
+
+        if ($trimmedLeft !== '' && in_array($trimmedLeft[0], ['=', '+', '-', '@', "\t", "\r"], true)) {
+            return "'" . $text;
+        }
+
+        return $text;
+    }
+
+    /**
+     * Tulis satu baris ke stream CSV dengan seluruh sel tersanitasi.
+     */
+    private function writeCsvRow($handle, array $row): void
+    {
+        fputcsv($handle, array_map(fn ($cell) => $this->sanitizeCsvCell($cell), $row));
+    }
+    /**
      * Ekspor data sistem ke format CSV (UTF-8 BOM untuk kompatibilitas Excel).
      */
     public function export(Request $request, string $type = 'prestasi'): StreamedResponse
@@ -123,7 +149,7 @@ class AdminExportController extends Controller
                         default => ucfirst((string) $prestasi->status),
                     };
 
-                    fputcsv($handle, [
+                    $this->writeCsvRow($handle, [
                         $no++,
                         $prestasi->id,
                         $prestasi->nama_prestasi,
@@ -179,33 +205,35 @@ class AdminExportController extends Controller
                 'Tanggal Terdaftar',
             ]);
 
-            $mahasiswas = Sivitas::with(['user', 'anggotaPrestasi.prestasi'])
-                ->where('jenis_sivitas', 'mahasiswa')
-                ->orWhereHas('user', fn ($q) => $q->where('role', 'mahasiswa'))
-                ->orderBy('nama')
-                ->get();
-
             $no = 1;
-            foreach ($mahasiswas as $mhs) {
-                $totalPrestasi = $mhs->anggotaPrestasi->count();
-                $totalDisetujui = $mhs->anggotaPrestasi->filter(function ($a) {
-                    return $a->prestasi && $a->prestasi->status === 'disetujui';
-                })->count();
-
-                fputcsv($handle, [
-                    $no++,
-                    $mhs->user?->nim_nip ?? '—',
-                    $mhs->nama,
-                    $mhs->fakultas ?: '—',
-                    $mhs->program_studi ?: '—',
-                    $mhs->email ?: '—',
-                    $mhs->no_hp ?: '—',
-                    ucfirst((string) ($mhs->status ?? 'aktif')),
-                    $totalPrestasi,
-                    $totalDisetujui,
-                    $mhs->created_at ? $mhs->created_at->format('Y-m-d H:i:s') : '—',
-                ]);
-            }
+            Sivitas::with('user')
+                ->withCount([
+                    'anggotaPrestasi as total_prestasi',
+                    'anggotaPrestasi as total_disetujui' => fn ($q) => $q->whereHas('prestasi', fn ($p) => $p->where('status', 'disetujui')),
+                ])
+                ->where(function ($q) {
+                    $q->where('jenis_sivitas', 'mahasiswa')
+                        ->orWhereHas('user', fn ($u) => $u->where('role', 'mahasiswa'));
+                })
+                ->orderBy('nama')
+                ->orderBy('id')
+                ->chunk(200, function ($mahasiswas) use ($handle, &$no) {
+                    foreach ($mahasiswas as $mhs) {
+                        $this->writeCsvRow($handle, [
+                            $no++,
+                            $mhs->nim ?: ($mhs->user?->nim_nip ?? '—'),
+                            $mhs->nama,
+                            $mhs->fakultas ?: '—',
+                            $mhs->program_studi ?: '—',
+                            $mhs->email ?: '—',
+                            $mhs->no_hp ?: '—',
+                            ucfirst((string) ($mhs->status ?? 'aktif')),
+                            (int) $mhs->total_prestasi,
+                            (int) $mhs->total_disetujui,
+                            $mhs->created_at ? $mhs->created_at->format('Y-m-d H:i:s') : '—',
+                        ]);
+                    }
+                });
 
             fclose($handle);
         }, $filename, $headers);
@@ -239,33 +267,35 @@ class AdminExportController extends Controller
                 'Tanggal Terdaftar',
             ]);
 
-            $dosens = Sivitas::with(['user', 'anggotaPrestasi.prestasi'])
-                ->where('jenis_sivitas', 'dosen')
-                ->orWhereHas('user', fn ($q) => $q->where('role', 'dosen'))
-                ->orderBy('nama')
-                ->get();
-
             $no = 1;
-            foreach ($dosens as $dsn) {
-                $totalPrestasi = $dsn->anggotaPrestasi->count();
-                $totalDisetujui = $dsn->anggotaPrestasi->filter(function ($a) {
-                    return $a->prestasi && $a->prestasi->status === 'disetujui';
-                })->count();
-
-                fputcsv($handle, [
-                    $no++,
-                    $dsn->user?->nim_nip ?? '—',
-                    $dsn->nama,
-                    $dsn->fakultas ?: '—',
-                    $dsn->program_studi ?: '—',
-                    $dsn->email ?: '—',
-                    $dsn->no_hp ?: '—',
-                    ucfirst((string) ($dsn->status ?? 'aktif')),
-                    $totalPrestasi,
-                    $totalDisetujui,
-                    $dsn->created_at ? $dsn->created_at->format('Y-m-d H:i:s') : '—',
-                ]);
-            }
+            Sivitas::with('user')
+                ->withCount([
+                    'anggotaPrestasi as total_prestasi',
+                    'anggotaPrestasi as total_disetujui' => fn ($q) => $q->whereHas('prestasi', fn ($p) => $p->where('status', 'disetujui')),
+                ])
+                ->where(function ($q) {
+                    $q->where('jenis_sivitas', 'dosen')
+                        ->orWhereHas('user', fn ($u) => $u->where('role', 'dosen'));
+                })
+                ->orderBy('nama')
+                ->orderBy('id')
+                ->chunk(200, function ($dosens) use ($handle, &$no) {
+                    foreach ($dosens as $dsn) {
+                        $this->writeCsvRow($handle, [
+                            $no++,
+                            $dsn->nim ?: ($dsn->user?->nim_nip ?? '—'),
+                            $dsn->nama,
+                            $dsn->fakultas ?: '—',
+                            $dsn->program_studi ?: '—',
+                            $dsn->email ?: '—',
+                            $dsn->no_hp ?: '—',
+                            ucfirst((string) ($dsn->status ?? 'aktif')),
+                            (int) $dsn->total_prestasi,
+                            (int) $dsn->total_disetujui,
+                            $dsn->created_at ? $dsn->created_at->format('Y-m-d H:i:s') : '—',
+                        ]);
+                    }
+                });
 
             fclose($handle);
         }, $filename, $headers);
@@ -300,43 +330,46 @@ class AdminExportController extends Controller
                 'Tanggal & Waktu Verifikasi',
             ]);
 
-            $verifikasis = Verifikasi::with([
+            $no = 1;
+            Verifikasi::with([
                 'prestasi.kategori',
                 'prestasi.tingkat',
                 'prestasi.anggota.sivitas.user',
                 'admin',
-            ])->orderByDesc('tanggal_verifikasi')->orderByDesc('id')->get();
+            ])
+                ->orderByDesc('tanggal_verifikasi')
+                ->orderByDesc('id')
+                ->chunk(200, function ($verifikasis) use ($handle, &$no) {
+                    foreach ($verifikasis as $v) {
+                        $prestasi = $v->prestasi;
+                        $pengaju = $prestasi?->anggota->first(fn ($a) => $a->peran === 'pengaju')
+                            ?? $prestasi?->anggota->first();
 
-            $no = 1;
-            foreach ($verifikasis as $v) {
-                $prestasi = $v->prestasi;
-                $pengaju = $prestasi?->anggota->first(fn ($a) => $a->peran === 'pengaju')
-                    ?? $prestasi?->anggota->first();
+                        $namaPengaju = $pengaju?->nama ?? $pengaju?->sivitas?->nama ?? '—';
+                        $identitas = $pengaju?->nim_nip ?? $pengaju?->sivitas?->user?->nim_nip ?? '—';
 
-                $namaPengaju = $pengaju?->nama ?? $pengaju?->sivitas?->nama ?? '—';
-                $identitas = $pengaju?->nim_nip ?? $pengaju?->sivitas?->user?->nim_nip ?? '—';
+                        $keputusanLabel = match ($v->status) {
+                            'disetujui' => 'Disetujui',
+                            'ditolak' => 'Ditolak',
+                            default => ucfirst((string) $v->status),
+                        };
 
-                $keputusanLabel = match ($v->status) {
-                    'disetujui' => 'Disetujui',
-                    'ditolak' => 'Ditolak',
-                    default => ucfirst((string) $v->status),
-                };
-
-                fputcsv($handle, [
-                    $no++,
-                    $v->id,
-                    $prestasi?->id ?? '—',
-                    $prestasi?->nama_prestasi ?? 'Prestasi Dihapus / Tidak Ditemukan',
-                    $prestasi?->tingkat?->nama_tingkat ?? '—',
-                    $prestasi?->kategori?->nama_kategori ?? '—',
-                    $namaPengaju,
-                    $identitas,
-                    $keputusanLabel,
-                    $v->catatan ?: '—',
-                    $v->admin?->nama ?? 'Admin',
-                    $v->tanggal_verifikasi ?: ($v->created_at ? $v->created_at->format('Y-m-d H:i:s') : '—'),
-                ]);
-            }
+                        $this->writeCsvRow($handle, [
+                            $no++,
+                            $v->id,
+                            $prestasi?->id ?? '—',
+                            $prestasi?->nama_prestasi ?? 'Prestasi Dihapus / Tidak Ditemukan',
+                            $prestasi?->tingkat?->nama_tingkat ?? '—',
+                            $prestasi?->kategori?->nama_kategori ?? '—',
+                            $namaPengaju,
+                            $identitas,
+                            $keputusanLabel,
+                            $v->catatan ?: '—',
+                            $v->admin?->nama ?? 'Admin',
+                            $v->tanggal_verifikasi ?: ($v->created_at ? $v->created_at->format('Y-m-d H:i:s') : '—'),
+                        ]);
+                    }
+                });
 
             fclose($handle);
         }, $filename, $headers);
@@ -379,7 +412,7 @@ class AdminExportController extends Controller
 
             $no = 1;
             foreach ($rekap as $row) {
-                fputcsv($handle, [
+                $this->writeCsvRow($handle, [
                     $no++,
                     $row->tahun,
                     $row->disetujui,

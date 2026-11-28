@@ -19,7 +19,10 @@
     };
     $catatanTerbaru = $prestasi->verifikasi?->sortByDesc('tanggal_verifikasi')->first()?->catatan;
     $user = auth()->user();
-    $canEdit = $user && in_array($user->role, ['mahasiswa', 'dosen'], true) && in_array($prestasi->status, ['ditolak', 'perlu_perbaikan'], true);
+    $isPengaju = $user && $prestasi->anggota->contains(function ($a) use ($user) {
+        return $a->peran === 'pengaju' && ($a->sivitas?->user_id === $user->id || $a->nim_nip === $user->nim_nip);
+    });
+    $canEdit = $isPengaju && in_array($user->role, ['mahasiswa', 'dosen'], true) && in_array($prestasi->status, ['ditolak', 'perlu_perbaikan'], true);
 @endphp
 
 <section class="section section-soft catalog-section public-profile-section achievement-detail-section">
@@ -28,7 +31,7 @@
 
         <div class="achievement-detail-card">
             <header class="achievement-detail-header" style="display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; flex-wrap: wrap;">
-                <div style="flex: 1; min-width: 250px;">
+                <div style="flex: 1; min-width: 0;">
                     <span class="eyebrow dark">RINCIAN PENCAPAIAN</span>
                     <h1 style="margin: 8px 0 6px;">{{ $prestasi->nama_prestasi }}</h1>
                     <p style="margin: 0; color: #6B7280; font-size: 14px;">{{ $prestasi->penyelenggara ?: 'Informasi pencapaian sivitas akademika' }}</p>
@@ -56,6 +59,11 @@
                                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
                                 <span>Perbaiki & Ajukan Kembali</span>
                             </a>
+                        </div>
+                    @elseif (! $isPengaju && in_array($prestasi->status, ['ditolak', 'perlu_perbaikan'], true) && $user && in_array($user->role, ['mahasiswa', 'dosen'], true))
+                        <div style="font-size: 13px; color: #6B7280; font-style: italic; display: flex; align-items: center; gap: 6px; padding: 8px 12px; background: #F9FAFB; border-radius: 8px; border: 1px solid #E5E7EB;">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: #6B7280; flex-shrink: 0;"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
+                            <span>Perbaikan pengajuan ini hanya dapat dilakukan oleh ketua tim / pengaju utama.</span>
                         </div>
                     @endif
                 </div>

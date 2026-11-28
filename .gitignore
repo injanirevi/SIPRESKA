@@ -27,3 +27,7 @@ Homestead.json
 Homestead.yaml
 Thumbs.db
 /scratch
+/data_prestasi.xlsx
+/migrations-all.txt
+/.composer-cache
+/.kilo

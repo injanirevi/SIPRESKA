@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 
@@ -90,12 +91,24 @@ SVG;
             'captcha.required' => 'Kode keamanan captcha wajib diisi.',
         ]);
 
+        $username = trim($credentials['username']);
+        $throttleKey = 'login:' . mb_strtolower($username) . '|' . $request->ip();
+
+        if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
+            $seconds = RateLimiter::availableIn($throttleKey);
+
+            return back()
+                ->withErrors(['username' => "Terlalu banyak percobaan masuk. Silakan coba lagi dalam {$seconds} detik."])
+                ->onlyInput('username');
+        }
+
         // Verifikasi Captcha
         $sessionCaptcha = (string) $request->session()->get('login_captcha');
         $userCaptcha = strtolower(trim((string) $request->input('captcha')));
 
         if ($sessionCaptcha === '' || $userCaptcha !== $sessionCaptcha) {
             $request->session()->forget('login_captcha');
+            RateLimiter::hit($throttleKey, 60);
 
             return back()
                 ->withErrors(['captcha' => 'Kode captcha tidak cocok atau telah kedaluwarsa. Silakan ketik kembali kode yang baru.'])
@@ -105,24 +118,24 @@ SVG;
         // Hapus kode captcha yang sudah digunakan
         $request->session()->forget('login_captcha');
 
-        $username = trim($credentials['username']);
         $remember = $request->boolean('remember');
         $campusApiToken = null;
         $campusName = null;
+        $genericAuthError = 'NIM/NIP, username, atau kata sandi salah. Silakan periksa kembali.';
 
         // 1. Cek Akun Super Admin
         if (strtolower($username) === 'superadmin') {
-            $superUser = User::with('admin')->where('role', 'super_admin')->first();
+            $superUser = User::with('admin')
+                ->where('role', 'super_admin')
+                ->where('nim_nip', 'superadmin')
+                ->first()
+                ?? User::with('admin')->where('role', 'super_admin')->orderBy('id')->first();
 
-            if (! $superUser) {
-                return back()
-                    ->withErrors(['username' => 'Akun Super Admin belum terdaftar di sistem.'])
-                    ->onlyInput('username');
-            }
+            if (! $superUser || ! Hash::check($credentials['password'], $superUser->password)) {
+                RateLimiter::hit($throttleKey, 60);
 
-            if (! Hash::check($credentials['password'], $superUser->password)) {
                 return back()
-                    ->withErrors(['username' => 'Kata sandi Super Admin salah.'])
+                    ->withErrors(['username' => $genericAuthError])
                     ->onlyInput('username');
             }
 
@@ -131,17 +144,17 @@ SVG;
         }
         // 2. Cek Akun Admin Standar ('admin')
         elseif (strtolower($username) === 'admin') {
-            $adminUser = User::with('admin')->where('role', 'admin')->first();
+            $adminUser = User::with('admin')
+                ->where('role', 'admin')
+                ->where('nim_nip', 'admin')
+                ->first()
+                ?? User::with('admin')->where('role', 'admin')->orderBy('id')->first();
 
-            if (! $adminUser || ! $adminUser->admin) {
-                return back()
-                    ->withErrors(['username' => 'Akun admin belum tersedia atau belum terhubung.'])
-                    ->onlyInput('username');
-            }
+            if (! $adminUser || ! $adminUser->admin || ! Hash::check($credentials['password'], $adminUser->password)) {
+                RateLimiter::hit($throttleKey, 60);
 
-            if (! Hash::check($credentials['password'], $adminUser->password)) {
                 return back()
-                    ->withErrors(['username' => 'Username admin atau kata sandi salah.'])
+                    ->withErrors(['username' => $genericAuthError])
                     ->onlyInput('username');
             }
 
@@ -157,8 +170,58 @@ SVG;
                 ->first();
 
             if ($localUser && Hash::check($credentials['password'], $localUser->password)) {
+                // Untuk mahasiswa/dosen, cek & sinkronkan data sivitas secara atomik dalam transaksi
+                if (in_array($localUser->role, ['mahasiswa', 'dosen'], true)) {
+                    $sivitas = DB::transaction(function () use ($localUser) {
+                        $sivitas = $localUser->sivitas
+                            ?: Sivitas::where('nim', $localUser->nim_nip)->first()
+                            ?: Sivitas::where('user_id', $localUser->id)->first();
+
+                        if ($sivitas) {
+                            $updates = [];
+                            if ($sivitas->user_id !== $localUser->id) {
+                                $updates['user_id'] = $localUser->id;
+                            }
+                            if (empty($sivitas->nim) && $localUser->nim_nip) {
+                                $updates['nim'] = $localUser->nim_nip;
+                            }
+                            if (! empty($updates)) {
+                                $sivitas->update($updates);
+                            }
+
+                            if (! empty($localUser->nim_nip)) {
+                                $dups = Sivitas::where('nim', $localUser->nim_nip)
+                                    ->where('id', '!=', $sivitas->id)
+                                    ->get();
+
+                                foreach ($dups as $dup) {
+                                    DB::table('anggota_prestasis')
+                                        ->where('sivitas_id', $dup->id)
+                                        ->update(['sivitas_id' => $sivitas->id]);
+                                    $dup->delete();
+                                }
+
+                                DB::table('anggota_prestasis')
+                                    ->where('nim_nip', $localUser->nim_nip)
+                                    ->update([
+                                        'sivitas_id' => $sivitas->id,
+                                        'nama' => $sivitas->nama,
+                                    ]);
+                            }
+                        }
+
+                        return $sivitas;
+                    });
+
+                    if ($sivitas) {
+                        $localUser->setRelation('sivitas', $sivitas);
+                    }
+                }
+
                 // Pastikan akun sivitas aktif jika sivitas
                 if ($localUser->sivitas && $localUser->sivitas->status === 'nonaktif') {
+                    RateLimiter::hit($throttleKey, 60);
+
                     return back()
                         ->withErrors(['username' => 'Akun Anda dinonaktifkan oleh administrator. Silakan hubungi admin.'])
                         ->onlyInput('username');
@@ -180,20 +243,18 @@ SVG;
                             'password' => $credentials['password'],
                         ]);
                 } catch (ConnectionException) {
+                    RateLimiter::hit($throttleKey, 60);
+
                     return back()
-                        ->withErrors(['username' => 'Kredensial lokal salah, dan layanan autentikasi kampus belum dapat dihubungi. Coba lagi beberapa saat.'])
+                        ->withErrors(['username' => $genericAuthError])
                         ->onlyInput('username');
                 }
 
-                if (in_array($response->status(), [400, 401, 422], true)) {
-                    return back()
-                        ->withErrors(['username' => 'NIM/NIP atau kata sandi salah.'])
-                        ->onlyInput('username');
-                }
+                if (in_array($response->status(), [400, 401, 422], true) || ! $response->successful()) {
+                    RateLimiter::hit($throttleKey, 60);
 
-                if (! $response->successful()) {
                     return back()
-                        ->withErrors(['username' => 'Autentikasi kampus sedang bermasalah. Coba lagi nanti.'])
+                        ->withErrors(['username' => $genericAuthError])
                         ->onlyInput('username');
                 }
 
@@ -314,25 +375,47 @@ SVG;
                         $profileData['no_hp'] = trim($campusPhone);
                     }
 
-                    if ($user->sivitas) {
-                        $user->sivitas->update($profileData);
+                    // 1. Cek dulu di data sivitas: apakah ada NIM yang sama atau user_id yang cocok
+                    $sivitas = $user->sivitas
+                        ?: Sivitas::where('nim', $username)->first()
+                        ?: Sivitas::where('user_id', $user->id)->first();
+
+                    $profileData['user_id'] = $user->id;
+                    $profileData['status'] = 'aktif';
+
+                    if ($sivitas) {
+                        // Kalo misal ada NIM yang sama, tidak perlu nambah, cukup refresh data yang sama
+                        $sivitas->update($profileData);
                     } else {
-                        $profileData['status'] = 'aktif';
-                        $user->sivitas()->create($profileData);
+                        // Jika belum ada data sivitas dengan NIM tersebut, baru tambahkan record baru
+                        $sivitas = Sivitas::create($profileData);
                     }
 
-                    $user = $user->fresh('sivitas');
-                    if ($user->sivitas) {
+                    // Bersihkan jika ada duplikasi data sivitas dengan NIM yang sama
+                    $duplicateSivitas = Sivitas::where('nim', $username)
+                        ->where('id', '!=', $sivitas->id)
+                        ->get();
+
+                    foreach ($duplicateSivitas as $dup) {
+                        // Alihkan semua riwayat prestasi ke sivitas utama
                         DB::table('anggota_prestasis')
-                            ->where('nim_nip', $username)
-                            ->whereNull('sivitas_id')
-                            ->update([
-                                'sivitas_id' => $user->sivitas->id,
-                                'nama' => $user->sivitas->nama,
-                            ]);
+                            ->where('sivitas_id', $dup->id)
+                            ->update(['sivitas_id' => $sivitas->id]);
+
+                        $dup->delete();
                     }
 
-                    return $user->load('sivitas');
+                    // Sinkronkan seluruh data anggota prestasi yang menggunakan NIM ini ke sivitas utama
+                    DB::table('anggota_prestasis')
+                        ->where('nim_nip', $username)
+                        ->update([
+                            'sivitas_id' => $sivitas->id,
+                            'nama' => $sivitas->nama,
+                        ]);
+
+                    $user->setRelation('sivitas', $sivitas);
+
+                    return $user;
                 });
 
                 if ($user->role !== $campusRole || ! $user->sivitas || $user->sivitas->status !== 'aktif') {
@@ -348,6 +431,7 @@ SVG;
             }
         }
 
+        RateLimiter::clear($throttleKey);
         $request->session()->regenerate();
 
         if (is_string($campusName) && trim($campusName) !== '') {

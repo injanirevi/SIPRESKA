@@ -1,0 +1,356 @@
+/* ==========================================================================
+   SIPRESKA — MOBILE DASHBOARD DRAWER & RESPONSIVE POLISH (<= 768px)
+   Desktop (> 768px) tidak berubah sama sekali.
+   ========================================================================== */
+
+.sp-mobile-topbar,
+.sp-mobile-backdrop,
+.sp-drawer-close {
+    display: none;
+}
+
+@media (max-width: 768px) {
+    html,
+    body {
+        max-width: 100%;
+        overflow-x: clip;
+    }
+
+    body.sp-drawer-open {
+        overflow: hidden !important;
+        touch-action: none;
+    }
+
+    /* 1. STICKY MOBILE TOPBAR */
+    .sp-mobile-topbar {
+        position: sticky;
+        top: 0;
+        left: 0;
+        right: 0;
+        z-index: 900;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        height: 60px;
+        padding: 0 14px;
+        background: rgba(255, 255, 255, 0.96);
+        backdrop-filter: blur(10px);
+        -webkit-backdrop-filter: blur(10px);
+        border-bottom: 1px solid #ECE3F5;
+        box-shadow: 0 4px 16px rgba(48, 31, 68, 0.05);
+    }
+
+    .sp-mobile-brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+        text-decoration: none;
+        color: #2D1B4E;
+    }
+
+    .sp-mobile-brand img {
+        width: 30px;
+        height: 30px;
+        object-fit: contain;
+        flex-shrink: 0;
+    }
+
+    .sp-mobile-brand-copy {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        line-height: 1.15;
+    }
+
+    .sp-mobile-brand-copy strong {
+        font-size: 16px;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        color: #4A2B7A;
+    }
+
+    .sp-mobile-brand-copy small {
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: #8A7A9E;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .sp-mobile-menu-btn {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 42px;
+        height: 42px;
+        flex-shrink: 0;
+        border: 1px solid #E2D5F2;
+        border-radius: 11px;
+        background: #FAF7FD;
+        color: #4A2B7A;
+        cursor: pointer;
+        transition: background 0.2s ease, border-color 0.2s ease;
+    }
+
+    .sp-mobile-menu-btn:active {
+        background: #F1E7FB;
+        border-color: #C7B0E8;
+    }
+
+    .sp-mobile-menu-badge {
+        position: absolute;
+        top: -4px;
+        right: -4px;
+        min-width: 18px;
+        height: 18px;
+        padding: 0 5px;
+        border-radius: 999px;
+        background: #DC2626;
+        color: #FFFFFF;
+        font-size: 10px;
+        font-weight: 800;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 2px 6px rgba(220, 38, 38, 0.35);
+    }
+
+    /* 2. BACKDROP & OFF-CANVAS SLIDE-OUT DRAWER */
+    .sp-mobile-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 1040;
+        display: block;
+        background: rgba(25, 16, 40, 0.48);
+        backdrop-filter: blur(2px);
+        -webkit-backdrop-filter: blur(2px);
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+        transition: opacity 0.24s ease, visibility 0.24s ease;
+    }
+
+    .sp-mobile-backdrop.is-open {
+        opacity: 1;
+        visibility: visible;
+        pointer-events: auto;
+    }
+
+    .layout {
+        display: block !important;
+        width: 100% !important;
+        max-width: 100% !important;
+    }
+
+    .sidebar,
+    .sipreska-sidebar {
+        position: fixed !important;
+        top: 0 !important;
+        left: 0 !important;
+        bottom: 0 !important;
+        z-index: 1050 !important;
+        width: min(290px, 84vw) !important;
+        max-width: 290px !important;
+        height: 100dvh !important;
+        min-height: 100dvh !important;
+        padding: 20px 18px 24px !important;
+        margin: 0 !important;
+        border-right: 1px solid #ECE3F5 !important;
+        border-bottom: 0 !important;
+        overflow-y: auto !important;
+        justify-content: flex-start !important;
+        -webkit-overflow-scrolling: touch;
+        box-shadow: 12px 0 38px rgba(25, 16, 40, 0.22) !important;
+        transform: translateX(-105%) !important;
+        transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1) !important;
+    }
+
+    .sidebar.is-mobile-open,
+    .sipreska-sidebar.is-mobile-open {
+        transform: translateX(0) !important;
+    }
+
+    .sp-drawer-close {
+        position: absolute;
+        top: 14px;
+        right: 14px;
+        z-index: 10;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 34px;
+        height: 34px;
+        border: 1px solid #E5DAEF;
+        border-radius: 9px;
+        background: #FAF7FD;
+        color: #5B3A8E;
+        cursor: pointer;
+    }
+
+    /* 3. MAIN CONTENT AREA */
+    .content,
+    .sipreska-main {
+        width: 100% !important;
+        max-width: 100% !important;
+        margin-left: 0 !important;
+        min-width: 0 !important;
+    }
+
+    .content {
+        padding: 18px 14px 36px !important;
+    }
+
+    .sipreska-content {
+        padding: 18px 14px 36px !important;
+    }
+
+    .sipreska-footer {
+        padding: 0 14px 24px !important;
+    }
+
+    /* 4. HEADERS, CARDS, GRIDS & FILTERS */
+    .header,
+    .page-header,
+    .topbar,
+    .dashboard-header,
+    .section-header,
+    .list-meta-bar,
+    .table-header-bar,
+    .card-header-flex {
+        flex-wrap: wrap !important;
+        gap: 10px !important;
+    }
+
+    .header h1,
+    .page-header h1,
+    .topbar h1,
+    .sp-form-hero h1 {
+        font-size: clamp(21px, 6vw, 27px) !important;
+        line-height: 1.2 !important;
+    }
+
+    .user-badge,
+    .user-pill,
+    .role-badge-pill,
+    .header-actions {
+        max-width: 100% !important;
+        flex-wrap: wrap !important;
+    }
+
+    .welcome-card,
+    .hero-banner,
+    .panel,
+    .card,
+    .section-card,
+    .sp-form-panel {
+        padding: 18px 15px !important;
+        border-radius: 16px !important;
+    }
+
+    .filters-grid,
+    .filter-grid,
+    .filter-bar,
+    .search-row,
+    .export-grid,
+    .analytics-grid,
+    .sp-form-grid,
+    .sp-upload-grid,
+    .sp-team-row {
+        grid-template-columns: 1fr !important;
+    }
+
+    .stats,
+    .stats-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 10px !important;
+    }
+
+    .stat-card {
+        padding: 14px !important;
+    }
+
+    /* 5. TABLES — SMOOTH HORIZONTAL SCROLL WITHOUT PAGE OVERFLOW */
+    .admin-table-wrapper,
+    .table-wrapper,
+    .table-wrap,
+    .table-container,
+    .users-table-wrap,
+    .prestasi-table-wrap,
+    .sp-results-table-wrap,
+    .table-responsive {
+        width: 100% !important;
+        max-width: 100% !important;
+        overflow-x: auto !important;
+        -webkit-overflow-scrolling: touch !important;
+    }
+
+    .admin-table-wrapper table,
+    .table-wrapper table,
+    .table-wrap table,
+    .users-table-wrap table,
+    .prestasi-table-wrap table,
+    .sp-results-table-wrap table {
+        min-width: 640px;
+    }
+
+    /* 6. MODALS — COMFORTABLE ON 360px–430px SCREENS */
+    .modal-card,
+    .modal-box,
+    .modal-panel,
+    .modal-dialog-clean,
+    .dash-modal-card,
+    .verif-modal-card,
+    .sa-modal-card {
+        width: calc(100vw - 24px) !important;
+        max-width: calc(100vw - 24px) !important;
+        max-height: calc(100dvh - 28px) !important;
+        margin: 14px auto !important;
+        border-radius: 16px !important;
+    }
+
+    .modal-header-clean,
+    .modal-body-clean,
+    .modal-footer-clean,
+    .dash-modal-header,
+    .dash-modal-body,
+    .dash-modal-footer {
+        padding-left: 16px !important;
+        padding-right: 16px !important;
+    }
+
+    .modal-footer-clean,
+    .dash-modal-footer,
+    .modal-actions-row,
+    .sp-form-actions {
+        flex-wrap: wrap !important;
+        gap: 10px !important;
+    }
+
+    .sp-form-actions button,
+    .sp-form-actions a {
+        width: 100%;
+        justify-content: center;
+    }
+
+    /* 7. IMPERSONATE BANNER COMPACT ON MOBILE */
+    .impersonate-banner,
+    [data-impersonate-banner] {
+        flex-wrap: wrap !important;
+        gap: 8px !important;
+        padding: 10px 14px !important;
+        font-size: 12.5px !important;
+    }
+}
+
+@media (max-width: 420px) {
+    .stats,
+    .stats-grid {
+        grid-template-columns: 1fr !important;
+    }
+}

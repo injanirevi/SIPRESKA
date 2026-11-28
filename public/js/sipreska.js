@@ -1,16 +1,34 @@
 
 /* ==================================================
-   MENU MOBILE
+   MENU MOBILE (SLIDE-OUT DRAWER)
 ================================================== */
+function closeNav() {
+    const nav = document.getElementById('mainNav');
+    const button = document.querySelector('.nav-toggle');
+    const backdrop = document.getElementById('publicNavBackdrop');
+
+    if (nav) nav.classList.remove('show');
+    if (backdrop) backdrop.classList.remove('show');
+    document.body.classList.remove('public-nav-open');
+
+    if (button) {
+        button.setAttribute('aria-expanded', 'false');
+        button.setAttribute('aria-label', 'Buka menu');
+    }
+}
+
 function toggleNav() {
     const nav = document.getElementById('mainNav');
     const button = document.querySelector('.nav-toggle');
+    const backdrop = document.getElementById('publicNavBackdrop');
 
     if (!nav || !button) {
         return;
     }
 
     const isOpen = nav.classList.toggle('show');
+    if (backdrop) backdrop.classList.toggle('show', isOpen);
+    document.body.classList.toggle('public-nav-open', isOpen);
 
     button.setAttribute('aria-expanded', String(isOpen));
     button.setAttribute(
@@ -21,18 +39,13 @@ function toggleNav() {
 
 // Tutup menu HP setelah salah satu tautan dipilih.
 document.querySelectorAll('#mainNav a').forEach(function (link) {
-    link.addEventListener('click', function () {
-        const nav = document.getElementById('mainNav');
-        const button = document.querySelector('.nav-toggle');
+    link.addEventListener('click', closeNav);
+});
 
-        if (!nav || !button) {
-            return;
-        }
-
-        nav.classList.remove('show');
-        button.setAttribute('aria-expanded', 'false');
-        button.setAttribute('aria-label', 'Buka menu');
-    });
+window.addEventListener('resize', function () {
+    if (window.innerWidth > 760) {
+        closeNav();
+    }
 });
 
 
@@ -85,11 +98,13 @@ document.addEventListener('click', function (event) {
     });
 });
 
-// Tutup dropdown menggunakan tombol Escape.
+// Tutup dropdown & drawer mobile menggunakan tombol Escape.
 document.addEventListener('keydown', function (event) {
     if (event.key !== 'Escape') {
         return;
     }
+
+    closeNav();
 
     document.querySelectorAll('.nav-dropdown').forEach(function (item) {
         item.classList.remove('open');

@@ -1059,6 +1059,7 @@
             transform: translateY(-1px);
         }
     </style>
+    <link rel="stylesheet" href="{{ asset('css/mobile-dashboard.css') }}?v={{ filemtime(public_path('css/mobile-dashboard.css')) }}">
 </head>
 
 <body>
@@ -1312,7 +1313,7 @@
                                         'catatan' => $catatanVerifikasi,
                                         'anggota' => $anggotaStr,
                                         'bukti' => $buktiPayload,
-                                        'editUrl' => in_array($prestasi->status, ['ditolak', 'perlu_perbaikan'], true) ? route('prestasi.edit', $prestasi) : null,
+                                        'editUrl' => ($prestasi->anggota->contains(fn ($a) => $a->peran === 'pengaju' && ($a->sivitas?->user_id === auth()->id() || $a->nim_nip === auth()->user()?->nim_nip)) && in_array($prestasi->status, ['ditolak', 'perlu_perbaikan'], true)) ? route('prestasi.edit', $prestasi) : null,
                                     ];
                                 @endphp
                                 <tr>
@@ -1591,5 +1592,6 @@
             .replace(/'/g, "&#039;");
     }
 </script>
+    <script src="{{ asset('js/mobile-dashboard.js') }}?v={{ filemtime(public_path('js/mobile-dashboard.js')) }}" defer></script>
 </body>
 </html>

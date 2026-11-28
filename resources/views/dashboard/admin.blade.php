@@ -1712,6 +1712,7 @@
             }
         }
     </style>
+    <link rel="stylesheet" href="{{ asset('css/mobile-dashboard.css') }}?v={{ filemtime(public_path('css/mobile-dashboard.css')) }}">
 </head>
 
 <body>
@@ -1761,7 +1762,7 @@
                 </span>
                 <span style="flex: 1;">Verifikasi Prestasi</span>
                 @php
-                    $badgePendingCount = rescue(fn() => \App\Models\Prestasi::where('status', 'menunggu_verifikasi')->count(), 0, false);
+                    $badgePendingCount = $totalMenunggu ?? rescue(fn() => \App\Models\Prestasi::where('status', 'menunggu_verifikasi')->count(), 0, false);
                 @endphp
                 @if ($badgePendingCount > 0)
                     <span class="sidebar-counter-badge">{{ $badgePendingCount }}</span>
@@ -2099,7 +2100,7 @@
 
             <div class="list-meta-bar" style="display: flex; align-items: center; justify-content: space-between; margin: 16px 4px 10px; font-size: 13px; color: #7B6D8F;">
                 <div>
-                    Menampilkan <strong id="adminVisibleCount" style="color: var(--purple-dark); font-weight: 800;">{{ min(5, $prestasis->count()) }}</strong> pengajuan terbaru dari {{ $prestasis->count() }} data pengajuan
+                    Menampilkan <strong id="adminVisibleCount" style="color: var(--purple-dark); font-weight: 800;">{{ min(5, $prestasis->count()) }}</strong> pengajuan terbaru dari {{ $totalPrestasi ?? $prestasis->count() }} data pengajuan
                 </div>
                 <small id="adminFilterNote" style="color: var(--gold); font-weight: 700; display: none;">Filter aktif</small>
             </div>
@@ -2623,9 +2624,9 @@
             document.getElementById('modalDetailFieldPengajuNama').innerHTML = pengajuNamaFormatted;
 
             const metaParts = [];
-            if (data.role_sivitas) metaParts.push(escapeHtml(data.role_sivitas));
-            if (data.prodi) metaParts.push(escapeHtml(data.prodi));
-            if (data.fakultas) metaParts.push(escapeHtml(data.fakultas));
+            if (data.role_sivitas) metaParts.push(data.role_sivitas);
+            if (data.prodi) metaParts.push(data.prodi);
+            if (data.fakultas) metaParts.push(data.fakultas);
             document.getElementById('modalDetailFieldPengajuMeta').textContent = metaParts.length > 0 ? metaParts.join(' · ') : 'Sivitas Akademika';
 
             // Anggota Tim
@@ -2672,7 +2673,7 @@
                                 <div class="evidence-file-kind">Jenis Berkas: ${escapeHtml(b.jenis)}</div>
                             </div>
                         </div>
-                        <a href="${b.url}" target="_blank" rel="noopener noreferrer" class="btn-open-doc">
+                        <a href="${escapeHtml(b.url)}" target="_blank" rel="noopener noreferrer" class="btn-open-doc">
                             <span>Lihat Berkas</span>
                             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
                         </a>
@@ -2739,5 +2740,6 @@
             .replace(/'/g, "&#039;");
     }
 </script>
+    <script src="{{ asset('js/mobile-dashboard.js') }}?v={{ filemtime(public_path('js/mobile-dashboard.js')) }}" defer></script>
 </body>
 </html>

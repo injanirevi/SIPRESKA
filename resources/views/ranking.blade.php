@@ -403,6 +403,28 @@
     padding: 40px 20px;
     color: #6B7280;
 }
+
+@media (max-width: 640px) {
+    .ranking-modal-dialog {
+        width: calc(100vw - 24px) !important;
+        max-width: calc(100vw - 24px) !important;
+        max-height: calc(100dvh - 32px) !important;
+        margin: 16px auto !important;
+    }
+    .ranking-modal-header,
+    .ranking-modal-body,
+    .ranking-modal-footer {
+        padding-left: 16px !important;
+        padding-right: 16px !important;
+    }
+    .ranking-prestasi-card {
+        padding: 14px !important;
+    }
+    .ranking-card-pills,
+    .ranking-card-meta {
+        margin-left: 0 !important;
+    }
+}
 </style>
 
 <script>
@@ -431,7 +453,7 @@ function openRankingModal(el) {
         body.innerHTML = `
             <div class="ranking-modal-empty">
                 <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#9CA3AF" stroke-width="1.6" style="margin-bottom: 10px;"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
-                <p style="margin: 0; font-size: 14px;">Belum ada rincian prestasi terverifikasi yang tercatat untuk ${nama}.</p>
+                <p style="margin: 0; font-size: 14px;">Belum ada rincian prestasi terverifikasi yang tercatat untuk ${escapeHtml(nama)}.</p>
             </div>
         `;
     } else {
