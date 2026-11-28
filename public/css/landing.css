@@ -3828,6 +3828,67 @@ body .sp-results-table th, body .sp-results-table td { padding-block: 10px; }
     display: none;
 }
 
+/* Tombol Masuk / Dashboard di Ujung Kanan Navbar Publik */
+.nav-auth-divider {
+    width: 1px;
+    height: 22px;
+    background: #E5DAEF;
+    flex-shrink: 0;
+}
+
+.main-nav a.nav-auth-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    padding: 9px 16px;
+    border-radius: 10px;
+    background: linear-gradient(135deg, #5B3A8E 0%, #432765 100%);
+    color: #FFFFFF !important;
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1;
+    white-space: nowrap;
+    flex-shrink: 0;
+    box-shadow: 0 4px 12px rgba(91, 58, 142, 0.22);
+    transition: transform 0.2s ease, box-shadow 0.2s ease, filter 0.2s ease;
+}
+
+.main-nav a.nav-auth-btn svg {
+    width: 15px;
+    height: 15px;
+    stroke: #FFFFFF !important;
+    color: #FFFFFF !important;
+    flex-shrink: 0;
+}
+
+.main-nav a.nav-auth-btn:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 6px 16px rgba(91, 58, 142, 0.34);
+    filter: brightness(1.06);
+    color: #FFFFFF !important;
+}
+
+.main-nav a.nav-auth-btn::after {
+    display: none !important;
+}
+
+@media (max-width: 1280px) and (min-width: 761px) {
+    .main-nav {
+        gap: clamp(10px, 1.25vw, 18px);
+    }
+
+    .main-nav a,
+    .nav-dropdown-toggle {
+        font-size: 12.5px;
+    }
+
+    .main-nav a.nav-auth-btn {
+        padding: 8px 13px;
+        font-size: 12px;
+    }
+}
+
 @media (max-width: 760px) {
     html,
     body {
@@ -4042,6 +4103,30 @@ body .sp-results-table th, body .sp-results-table td { padding-block: 10px; }
         border-radius: 8px !important;
         font-size: 13.5px !important;
         color: #4B3A63 !important;
+    }
+
+    #mainNav.main-nav .nav-auth-divider {
+        width: 100% !important;
+        height: 1px !important;
+        margin: 10px 0 8px !important;
+        background: #EFE8F6 !important;
+    }
+
+    #mainNav.main-nav > a.nav-auth-btn {
+        width: 100% !important;
+        justify-content: center !important;
+        padding: 12px 16px !important;
+        margin-top: 2px !important;
+        border-radius: 12px !important;
+        background: linear-gradient(135deg, #5B3A8E 0%, #432765 100%) !important;
+        color: #FFFFFF !important;
+        font-weight: 700 !important;
+        box-shadow: 0 6px 16px rgba(91, 58, 142, 0.22) !important;
+    }
+
+    #mainNav.main-nav > a.nav-auth-btn svg {
+        color: #FFFFFF !important;
+        stroke: #FFFFFF !important;
     }
 
     /* Hero Slider: cegah panah < > menabrak teks & buat margin simetris */
